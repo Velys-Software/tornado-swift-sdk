@@ -17,7 +17,7 @@ final class ReadmeExamplesTests: XCTestCase {
         let tornado = TornadoClient(apiKey: ProcessInfo.processInfo.environment["TORNADO_API_KEY"] ?? "")
 
         let result = try await tornado.createJob(CreateJobRequest(
-            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            url: "https://www.youtube.com/watch?v=VIDEO_ID",
             format: .mp4,
             maxResolution: .p1080
         ))
@@ -31,7 +31,7 @@ final class ReadmeExamplesTests: XCTestCase {
             case .completed:
                 print("Delivered:", job.s3URL ?? "-")
             case .warning where job.failureKind == .ageRestricted:
-                print("Needs the cookies of an age-verified account")
+                print("Age-restricted: outcome recorded, not retried")
             case .failed, .warning, .skipped:
                 print("No file:", job.failureKind?.rawValue ?? "-", job.error ?? "")
             default:
@@ -44,17 +44,17 @@ final class ReadmeExamplesTests: XCTestCase {
 
     private func otherOperations(tornado: TornadoClient) async throws {
         let bulk = try await tornado.createBulkJobs(BulkJobRequest(
-            jobs: ["https://www.youtube.com/watch?v=9bZkp7q19f0",
-                   BulkJobItem(url: "https://www.youtube.com/watch?v=kJQP7kiw5Fk", filename: "clip-2")],
-            folder: "music", format: .m4a, audioOnly: true
+            jobs: ["https://www.youtube.com/watch?v=VIDEO_ID_2",
+                   BulkJobItem(url: "https://www.youtube.com/watch?v=VIDEO_ID_3", filename: "clip-2")],
+            folder: "audio", format: .m4a, audioOnly: true
         ))
 
         let page = try await tornado.listJobs(limit: 50, status: .failed)
         let retried = try await tornado.retryJob(id: page.jobs[0].id)
         let cancelled = try await tornado.cancelJob(id: bulk.jobIDs[0])
 
-        let metadata = try await tornado.getMetadata(url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-        let short = try await tornado.isShort(url: "https://www.youtube.com/shorts/SXHMnicI6Pg")
+        let metadata = try await tornado.getMetadata(url: "https://www.youtube.com/watch?v=VIDEO_ID")
+        let short = try await tornado.isShort(url: "https://www.youtube.com/shorts/SHORT_ID")
         let show = try await tornado.spotifyShowHasVideo(showID: "11VjrLJfoiNvgjjqov4RWh")
         let usage = try await tornado.getUsage()
         _ = (retried, cancelled, metadata, short, show, usage)
