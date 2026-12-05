@@ -34,7 +34,7 @@ import TornadoAPI
 let tornado = TornadoClient(apiKey: ProcessInfo.processInfo.environment["TORNADO_API_KEY"] ?? "")
 
 let result = try await tornado.createJob(CreateJobRequest(
-    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    url: "https://www.youtube.com/watch?v=VIDEO_ID",
     format: .mp4,
     maxResolution: .p1080
 ))
@@ -56,7 +56,7 @@ do {
     case .completed:
         print("Delivered:", job.s3URL ?? "-")      // use the URL unchanged, query string included
     case .warning where job.failureKind == .ageRestricted:
-        print("Needs the cookies of an age-verified account")
+        print("Age-restricted: outcome recorded, not retried")
     case .failed, .warning, .skipped:
         print("No file:", job.failureKind?.rawValue ?? "-", job.error ?? "")
     default:
@@ -76,17 +76,17 @@ A playlist (`list=PL…`, `UU…`, `OL…`), a channel URL or a Spotify show cre
 ```swift
 // Up to 100 jobs sharing the same options
 let bulk = try await tornado.createBulkJobs(BulkJobRequest(
-    jobs: ["https://www.youtube.com/watch?v=9bZkp7q19f0",
-           BulkJobItem(url: "https://www.youtube.com/watch?v=kJQP7kiw5Fk", filename: "clip-2")],
-    folder: "music", format: .m4a, audioOnly: true
+    jobs: ["https://www.youtube.com/watch?v=VIDEO_ID_2",
+           BulkJobItem(url: "https://www.youtube.com/watch?v=VIDEO_ID_3", filename: "clip-2")],
+    folder: "audio", format: .m4a, audioOnly: true
 ))
 
 let page = try await tornado.listJobs(limit: 50, status: .failed)
 let retried = try await tornado.retryJob(id: page.jobs[0].id)
 let cancelled = try await tornado.cancelJob(id: bulk.jobIDs[0])  // .cancelled or .cancelling
 
-let metadata = try await tornado.getMetadata(url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-let short = try await tornado.isShort(url: "https://www.youtube.com/shorts/SXHMnicI6Pg")
+let metadata = try await tornado.getMetadata(url: "https://www.youtube.com/watch?v=VIDEO_ID")
+let short = try await tornado.isShort(url: "https://www.youtube.com/shorts/SHORT_ID")
 let show = try await tornado.spotifyShowHasVideo(showID: "11VjrLJfoiNvgjjqov4RWh")
 let usage = try await tornado.getUsage()
 ```
@@ -181,6 +181,10 @@ The tests run against a simulated HTTP server (`URLProtocol`); they never call t
 - [Tornado API](https://tornadoapi.io)
 - [YouTube Downloader API](https://tornadoapi.io/youtube-downloader-api)
 - [API documentation](https://docs.tornadoapi.io)
+
+## Content and rights
+
+Only submit content you own, have licensed, or are otherwise authorized to use. A public URL does not grant the right to copy or reuse its content. Use of the API is subject to the [Terms of Service](https://tornadoapi.io/terms) and the [Acceptable Use Policy](https://tornadoapi.io/acceptable-use). Rights holders can report content at [tornadoapi.io/notice-and-takedown](https://tornadoapi.io/notice-and-takedown).
 
 ## License
 
