@@ -21,6 +21,8 @@ final class LocalServer: @unchecked Sendable {
     /// - Parameter respond: Returns the raw answer to the request of the given rank
     ///   (from 0), or `nil` to stay silent. The connection is closed after an answer,
     ///   unless the answer says `Connection: keep-alive`.
+    ///   A partial answer needs the `Content-Type` that the API sends: without it, URLSession
+    ///   on Apple platforms holds the response back while it guesses the type from the body.
     init(respond: @escaping @Sendable (Int, String) -> String?) throws {
         signal(SIGPIPE, SIG_IGN)
         #if canImport(Glibc)
@@ -59,7 +61,7 @@ final class LocalServer: @unchecked Sendable {
     }
 
     static func answer(_ status: Int, _ body: String = "", headers: [String] = [], keepAlive: Bool = false) -> String {
-        (["HTTP/1.1 \(status) Status", "Content-Length: \(body.utf8.count)",
+        (["HTTP/1.1 \(status) Status", "Content-Type: application/json", "Content-Length: \(body.utf8.count)",
           "Connection: \(keepAlive ? "keep-alive" : "close")"] + headers)
             .joined(separator: "\r\n") + "\r\n\r\n" + body
     }

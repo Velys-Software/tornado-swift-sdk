@@ -52,7 +52,7 @@ final class LocalServerTests: XCTestCase {
     }
 
     func testDroppedConnectionIsRetriedExceptForJobCreation() async throws {
-        for dropped in ["", "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"] {
+        for dropped in ["", "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"] {
             let server = try startServer { rank, _ in rank == 0 ? dropped : Self.usage }
             let usage = try await makeClient(server, maxRetries: 1).getUsage()
             XCTAssertEqual(usage.usageCount, 3)
@@ -183,7 +183,9 @@ final class LocalServerTests: XCTestCase {
         for connection in ["close", "keep-alive"] {
             for (line, call) in Self.unrepeatable where line.hasPrefix("POST") {
                 let server = try startServer { rank, _ in
-                    rank == 0 ? "HTTP/1.1 201 Created\r\nContent-Length: 100\r\nConnection: \(connection)\r\n\r\n{" : Self.accepted
+                    guard rank == 0 else { return Self.accepted }
+                    return "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n"
+                        + "Content-Length: 100\r\nConnection: \(connection)\r\n\r\n{"
                 }
                 let client = TornadoClient(apiKey: testAPIKey, configuration: TornadoConfiguration(
                     baseURL: server.baseURL, requestTimeout: 1,
