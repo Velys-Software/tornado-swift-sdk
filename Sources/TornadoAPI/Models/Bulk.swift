@@ -141,10 +141,17 @@ public struct BulkJobResult: Decodable, Sendable, Hashable {
     public let totalJobs: Int
     /// IDs of the created jobs. Follow each one with ``TornadoClient/getJob(id:)``.
     public let jobIDs: [String]
+    /// Positions in the submitted `jobs` (from 0) of the items that could not be
+    /// queued; submit them again. `nil` when every item was accepted.
+    public let rejectedJobs: [Int]?
+    /// Informational notice when the requested conversion will not be applied.
+    public let reencodingNotice: String?
 
     enum CodingKeys: String, CodingKey {
         case batchID = "batch_id"
         case totalJobs = "total_jobs"
         case jobIDs = "job_ids"
+        case rejectedJobs = "rejected_jobs"
+        case reencodingNotice = "reencoding_notice"
     }
 }

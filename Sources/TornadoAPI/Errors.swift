@@ -9,9 +9,11 @@ import FoundationNetworking
 public enum TornadoError: Error, Sendable {
     /// The API answered with a non-2xx status.
     case api(TornadoAPIError)
-    /// No HTTP response was received (DNS, TLS, connection, timeout).
+    /// No complete HTTP response was received (DNS, TLS, connection, timeout), or a wait
+    /// reached its deadline before any status could be read.
     case network(URLError)
-    /// A 2xx response could not be decoded into the expected type.
+    /// A 2xx response could not be decoded into the expected type. For a request that creates
+    /// jobs, the creation is confirmed but the job ID is lost: do not send it again.
     case decoding(DecodingFailure)
     /// ``TornadoClient/waitForJob(id:pollInterval:timeout:)`` reached its deadline.
     /// Carries the last job state read.
@@ -105,9 +107,10 @@ public struct TornadoAPIError: Error, Sendable, Hashable {
             object = members
         }
 
-        let text = String(decoding: data.prefix(4096), as: UTF8.self)
+        // Redacted before the cut, which could otherwise keep the start of the secret.
+        let text = String(decoding: redact(String(decoding: data, as: UTF8.self)).utf8.prefix(4096), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawBody = text.isEmpty ? nil : redact(text)
+        let rawBody = text.isEmpty ? nil : text
 
         let errorField = object?["error"]?.stringValue
         let messageField = object?["message"]?.stringValue
