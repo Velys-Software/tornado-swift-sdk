@@ -1,5 +1,7 @@
 # Tornado API Swift SDK
 
+Every method, option and default: [REFERENCE.md](https://github.com/Velys-Software/tornado-swift-sdk/blob/main/REFERENCE.md).
+
 Official Swift client for [Tornado API](https://tornadoapi.io): send a YouTube or Spotify URL, and the video or audio file is delivered to your own storage (S3-compatible, Azure Blob, Google Cloud Storage, Alibaba OSS).
 
 - Swift 5.9+, `async`/`await`, `Codable`, no dependencies
