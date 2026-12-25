@@ -266,6 +266,10 @@ public final class TornadoClient: @unchecked Sendable {
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: configuration.requestTimeout)
+        #if canImport(FoundationNetworking)
+        // On Linux, the timeout given to the initializer is ignored, and only whole seconds are read.
+        request.timeoutInterval = max(1, min(configuration.requestTimeout.rounded(.up), 1_000_000))
+        #endif
         request.httpMethod = endpoint.method
         request.setValue(apiKey.value, forHTTPHeaderField: "x-api-key")
         request.setValue(TornadoClient.userAgent, forHTTPHeaderField: "User-Agent")
@@ -316,8 +320,9 @@ public final class TornadoClient: @unchecked Sendable {
     private func retryDelay(after error: TornadoAPIError, endpoint: Endpoint, attempt: Int) -> TimeInterval? {
         let policy = configuration.retryPolicy
         guard attempt < policy.maxRetries, error.isRetryable else { return nil }
-        if error.statusCode != 429, !endpoint.isIdempotent, error.retryAfter == nil,
-           !policy.retryJobCreationOnAmbiguousFailure {
+        // A gateway in front of the API can also send retry advice, on a 5xx that follows a created job.
+        let refusedBeforeCreation = error.statusCode == 429 || (error.statusCode == 503 && error.retryAfter != nil)
+        guard endpoint.isIdempotent || refusedBeforeCreation || policy.retryJobCreationOnAmbiguousFailure else {
             return nil
         }
         if let advised = error.retryAfter {
@@ -337,6 +342,12 @@ public final class TornadoClient: @unchecked Sendable {
             // The request may have been processed.
             guard endpoint.isIdempotent || policy.retryJobCreationOnAmbiguousFailure else { return nil }
             return policy.backoff(attempt: attempt)
+        #if canImport(FoundationNetworking)
+        case .badServerResponse, .unknown:
+            // How Linux reports a connection dropped before or during the response.
+            guard endpoint.isIdempotent || policy.retryJobCreationOnAmbiguousFailure else { return nil }
+            return policy.backoff(attempt: attempt)
+        #endif
         default:
             return nil
         }

@@ -25,7 +25,8 @@ struct ClientEnvironment: Sendable {
         now: { ProcessInfo.processInfo.systemUptime },
         sleep: { seconds in
             guard seconds > 0 else { return }
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            // Capped at about 30 years: a larger value does not fit in nanoseconds.
+            try await Task.sleep(nanoseconds: UInt64(min(seconds, 1_000_000_000) * 1_000_000_000))
         }
     )
 }
@@ -33,6 +34,8 @@ struct ClientEnvironment: Sendable {
 /// Percent-encodes one path segment so that an ID cannot change the request path.
 func pathSegment(_ value: String, name: String) throws -> String {
     guard !value.isEmpty else { throw TornadoError.invalidArgument("\(name) must not be empty") }
+    // Encoding leaves dots as they are, and URL normalization would remove these segments.
+    guard value != ".", value != ".." else { throw TornadoError.invalidArgument("\(name) is not a valid ID") }
     let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
     guard let encoded = value.addingPercentEncoding(withAllowedCharacters: unreserved) else {
         throw TornadoError.invalidArgument("\(name) cannot be encoded")
@@ -41,7 +44,8 @@ func pathSegment(_ value: String, name: String) throws -> String {
 }
 
 /// Refuses redirects to another origin, so that the `x-api-key` header is never
-/// forwarded outside the configured API host.
+/// forwarded outside the configured API host, and redirects that change the method:
+/// a `POST` sent again as a `GET` would report the creation as done.
 final class SameOriginRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(
         _ session: URLSession,
@@ -55,7 +59,8 @@ final class SameOriginRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecke
         let sameOrigin = from?.scheme?.lowercased() == to?.scheme?.lowercased()
             && from?.host?.lowercased() == to?.host?.lowercased()
             && from?.port == to?.port
-        completionHandler(sameOrigin ? request : nil)
+        let sameMethod = task.originalRequest?.httpMethod == request.httpMethod
+        completionHandler(sameOrigin && sameMethod ? request : nil)
     }
 }
 

@@ -85,6 +85,16 @@ final class WebhookTests: XCTestCase {
         XCTAssertNoThrow(try verify(rotated))
     }
 
+    func testEmptySecretIsRejected() {
+        let mac = testHMAC.compute(Data(), layout("1700000000", body))
+        let forged = "t=1700000000,v1=" + mac.map { String(format: "%02x", $0) }.joined()
+        XCTAssertThrowsError(try TornadoWebhook.verifySignature(
+            payload: body, header: forged, secret: Data(), tolerance: 300,
+            hmac: testHMAC, signedContent: layout, now: now)) { error in
+            XCTAssertEqual(error as? WebhookVerificationError, .signatureMismatch)
+        }
+    }
+
     func testTamperedBodyIsRejected() {
         let valid = header(timestamp: 1_700_000_000, hmac: testHMAC)
         var tampered = body

@@ -3,7 +3,7 @@ import XCTest
 import TornadoAPI
 
 /// The README examples, compiled with the test target so that they stay valid.
-/// They are not executed: they would need a real API key.
+/// The requests are not executed: they would need a real API key.
 final class ReadmeExamplesTests: XCTestCase {
     func testExamplesCompile() {
         _ = quickStartAndWait
@@ -79,9 +79,23 @@ final class ReadmeExamplesTests: XCTestCase {
         }
     }
 
+    func testWebhookExampleAcceptsLowercaseHeaderNames() {
+        setenv("TORNADO_WEBHOOK_KEY", "whk_saved_key", 1)
+        defer { unsetenv("TORNADO_WEBHOOK_KEY") }
+        let body = Data(#"{"event":"job.completed","delivery_id":"d-1","data":{"job_id":"j-1"}}"#.utf8)
+        for name in ["X-Tornado-Webhook-Key", "x-tornado-webhook-key"] {
+            XCTAssertEqual(handleTornadoWebhook(headers: [name: "whk_saved_key"], body: body), 200, name)
+        }
+        XCTAssertEqual(handleTornadoWebhook(headers: ["x-tornado-webhook-key": "other"], body: body), 401)
+    }
+
+    private func header(_ name: String, in headers: [String: String]) -> String? {
+        headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
+    }
+
     private func handleTornadoWebhook(headers: [String: String], body: Data) -> Int {
         let expected = ProcessInfo.processInfo.environment["TORNADO_WEBHOOK_KEY"] ?? ""
-        guard TornadoWebhook.isValidKey(headers[TornadoWebhook.keyHeaderName], expected: expected) else {
+        guard TornadoWebhook.isValidKey(header(TornadoWebhook.keyHeaderName, in: headers), expected: expected) else {
             return 401
         }
         guard let event = try? TornadoWebhook.decodeOrganizationEvent(body) else { return 400 }
@@ -101,7 +115,7 @@ final class ReadmeExamplesTests: XCTestCase {
         #if canImport(CryptoKit)
         try TornadoWebhook.verifySignature(
             payload: body,
-            header: headers[TornadoWebhook.signatureHeaderName],
+            header: header(TornadoWebhook.signatureHeaderName, in: headers),
             secret: signingSecret,
             tolerance: 300,
             hmac: .sha256,

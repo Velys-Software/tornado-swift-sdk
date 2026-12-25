@@ -266,6 +266,15 @@ final class JobsTests: MockedTestCase {
         XCTAssertEqual(lastRequest?.url.absoluteString, "https://api.test.invalid/jobs/..%2Fusage%3Flimit%3D1%23x")
     }
 
+    func testDotSegmentIDsAreRejectedBeforeSending() async throws {
+        for id in [".", ".."] {
+            MockURLProtocol.enqueue(.json(200, #"{"job_id":"x"}"#))
+            let error = await captureError { try await self.makeClient().deleteJobFile(id: id) }
+            guard case .invalidArgument? = error as? TornadoError else { return XCTFail("\(String(describing: error))") }
+        }
+        XCTAssertEqual(MockURLProtocol.requests.map(\.url.absoluteString), [])
+    }
+
     func testEmptyIDIsRejectedBeforeSending() async throws {
         let error = await captureError { try await self.makeClient().getJob(id: "") }
         guard case .invalidArgument = error as? TornadoError else { return XCTFail("\(String(describing: error))") }

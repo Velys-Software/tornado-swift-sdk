@@ -97,11 +97,25 @@ final class ErrorsAndRetriesTests: MockedTestCase {
             .json(503, #"{"error":"Service is draining, try another node","retry_after":30}"#),
             .json(201, #"{"job_id":"j1"}"#)
         )
-        // A job-creating request is retried on 5xx because the server gave retry advice.
+        // The API refuses with 503 and retry advice before it creates anything.
         let result = try await makeClient().createJob(url: "https://youtu.be/x")
 
         XCTAssertEqual(result.jobID, "j1")
         XCTAssertEqual(clock.sleeps, [30])
+    }
+
+    func testJobCreationIsNotRetriedWhenAGatewayAsksForARetry() async throws {
+        for status in [500, 502, 504, 520] {
+            MockURLProtocol.reset()
+            MockURLProtocol.enqueue(
+                .json(status, #"{"error":"gateway"}"#, headers: ["Retry-After": "1"]),
+                .json(201, #"{"job_id":"duplicate"}"#)
+            )
+            let error = await captureError { try await self.makeClient().createJob(url: "https://youtu.be/x") }
+
+            XCTAssertEqual((error as? TornadoError)?.apiError?.statusCode, status)
+            XCTAssertEqual(MockURLProtocol.requests.count, 1)
+        }
     }
 
     func testHTTPDateRetryAfter() {
@@ -217,6 +231,26 @@ final class ErrorsAndRetriesTests: MockedTestCase {
         }
         XCTAssertEqual(urlError.code, .timedOut)
         XCTAssertEqual(MockURLProtocol.requests.count, 1)
+    }
+
+    func testNumbersOutsideTheIntegerRangeAreNotConverted() throws {
+        let values = try JSONDecoder().decode([JSONValue].self, from: Data(
+            "[9223372036854775807,1e300,-1e300,-9223372036854775808,1.5,429]".utf8))
+        XCTAssertEqual(values.map(\.intValue), [nil, nil, nil, Int.min, nil, 429])
+    }
+
+    func testVeryLongWaitCanBeCancelled() async throws {
+        for seconds in [1e11, TimeInterval.infinity] {
+            let task = Task { try await ClientEnvironment.live.sleep(seconds) }
+            try await Task.sleep(nanoseconds: 50_000_000)
+            task.cancel()
+            do {
+                try await task.value
+                XCTFail("Expected cancellation")
+            } catch {
+                XCTAssertTrue(error is CancellationError, "\(error)")
+            }
+        }
     }
 
     func testTaskCancellationStopsWaiting() async throws {

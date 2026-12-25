@@ -45,15 +45,25 @@ final class RedactionTests: MockedTestCase {
         }
     }
 
+    func testRawBodyLimitDoesNotCutTheKeyBeforeItIsRemoved() async throws {
+        MockURLProtocol.enqueue(.text(401, String(repeating: "x", count: 4080) + testAPIKey))
+        let error = await captureError { try await self.makeClient().getUsage() }
+        let rawBody = try XCTUnwrap((error as? TornadoError)?.apiError?.rawBody)
+        XCTAssertFalse(rawBody.contains(testAPIKey.prefix(10)), String(rawBody.suffix(30)))
+        XCTAssertLessThanOrEqual(rawBody.utf8.count, 4096)
+    }
+
     func testRedirectGuardKeepsOnlyTheSameOrigin() throws {
         let origin = URL(string: "https://api.test.invalid/usage")!
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let response = try XCTUnwrap(HTTPURLResponse(url: origin, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: nil))
-        func followed(_ target: String) -> URL? {
+        func followed(_ target: String, method: String = "GET") -> URL? {
+            var original = URLRequest(url: origin)
+            original.httpMethod = method
             var result: URL?
             SameOriginRedirectGuard().urlSession(
-                session, task: session.dataTask(with: origin), willPerformHTTPRedirection: response,
+                session, task: session.dataTask(with: original), willPerformHTTPRedirection: response,
                 newRequest: URLRequest(url: URL(string: target)!), completionHandler: { result = $0?.url }
             )
             return result
@@ -63,6 +73,8 @@ final class RedactionTests: MockedTestCase {
         XCTAssertNil(followed("https://elsewhere.test.invalid/usage"))
         XCTAssertNil(followed("http://api.test.invalid/usage"))
         XCTAssertNil(followed("https://api.test.invalid:8443/usage"))
+        // A write must not come back as a read whose answer says nothing about it.
+        XCTAssertNil(followed("https://api.test.invalid/v2/jobs", method: "POST"))
     }
 
     // Foundation on Linux stops the process when a URLProtocol reports a redirect.

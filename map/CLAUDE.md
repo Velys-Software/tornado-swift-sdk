@@ -31,7 +31,7 @@ Relevés sur `main` le 2026-12-05. Univers : `live` actif, `leftover` résiduel,
 | storage | Destination de stockage portée par le job ou par le compte | live | `Sources/TornadoAPI/Models/CreateJob.swift:210` |
 | errors | Hiérarchie des erreurs par statut HTTP | live | `Sources/TornadoAPI/Errors.swift:9`, `:54` |
 | retry | Nouvelles tentatives sur 429 et 5xx | live | `Sources/TornadoAPI/Configuration.swift:38` |
-| webhook | Vérification et lecture des webhooks | live | `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:33`, `:41`, `:77`, `:101`, `:106` |
+| webhook | Vérification et lecture des webhooks | live | `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:33`, `:41`, `:77`, `:103`, `:108` |
 
 ## Règles
 

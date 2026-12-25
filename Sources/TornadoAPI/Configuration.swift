@@ -29,8 +29,8 @@ public struct TornadoConfiguration: Sendable {
 ///   field in the JSON body) is used as the wait; otherwise the wait grows exponentially.
 /// - A `5xx` is retried for every request, except the three that create jobs
 ///   (`POST /jobs`, `POST /jobs/bulk`, `POST /jobs/{id}/retry`): the documentation warns
-///   that a `5xx` can follow a recorded write, so those are retried only when the
-///   response carries retry advice, or when ``retryJobCreationOnAmbiguousFailure`` is `true`.
+///   that a `5xx` can follow a recorded write, so those are retried only after a `503` that
+///   carries retry advice, or when ``retryJobCreationOnAmbiguousFailure`` is `true`.
 /// - A connection that could not be opened is retried for every request. A timeout or
 ///   a dropped connection is retried except for job creation (same opt-in).
 /// - A wait longer than ``maxDelay`` is not performed: the error is thrown instead,
@@ -46,8 +46,8 @@ public struct RetryPolicy: Sendable, Hashable {
     public var maxDelay: TimeInterval
     /// Randomize computed waits between 50 % and 100 % of their value. Default: `true`.
     public var jitter: Bool
-    /// Also retry job-creating requests after a `5xx` without retry advice or after a
-    /// timeout. A duplicate job can result if the first attempt was recorded. Default: `false`.
+    /// Also retry job-creating requests after any other `5xx` or after a timeout.
+    /// A duplicate job can result if the first attempt was recorded. Default: `false`.
     public var retryJobCreationOnAmbiguousFailure: Bool
 
     public init(

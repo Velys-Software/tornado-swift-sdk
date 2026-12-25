@@ -65,7 +65,7 @@ public enum TornadoWebhook {
     /// - Parameters:
     ///   - payload: The raw request body.
     ///   - header: The `X-Tornado-Signature` value, or `nil` when missing (always rejected).
-    ///   - secret: The signing secret, as bytes.
+    ///   - secret: The signing secret, as bytes. An empty secret is always rejected.
     ///   - tolerance: Your accepted replay window, in seconds. A timestamp further than
     ///     this from `now`, in either direction, is rejected.
     ///   - hmac: The HMAC function of your signing contract. On Apple platforms, use
@@ -85,6 +85,8 @@ public enum TornadoWebhook {
     ) throws {
         guard let header, !header.isEmpty else { throw WebhookVerificationError.missingSignature }
         let signature = try parseSignatureHeader(header)
+        // Anyone can compute an HMAC whose key is empty.
+        guard !secret.isEmpty else { throw WebhookVerificationError.signatureMismatch }
 
         let expected = Array(hmac.compute(secret, signedContent(signature.rawTimestamp, payload)))
         let matches = signature.signatures.contains { candidate in

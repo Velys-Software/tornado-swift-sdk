@@ -105,9 +105,10 @@ public struct TornadoAPIError: Error, Sendable, Hashable {
             object = members
         }
 
-        let text = String(decoding: data.prefix(4096), as: UTF8.self)
+        // Redacted before the cut, which could otherwise keep the start of the secret.
+        let text = String(decoding: redact(String(decoding: data, as: UTF8.self)).utf8.prefix(4096), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawBody = text.isEmpty ? nil : redact(text)
+        let rawBody = text.isEmpty ? nil : text
 
         let errorField = object?["error"]?.stringValue
         let messageField = object?["message"]?.stringValue

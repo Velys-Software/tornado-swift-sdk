@@ -29,6 +29,7 @@ In Xcode: **File › Add Package Dependencies…** and enter the repository URL.
 ## Quick start
 
 ```swift
+import Foundation
 import TornadoAPI
 
 let tornado = TornadoClient(apiKey: ProcessInfo.processInfo.environment["TORNADO_API_KEY"] ?? "")
@@ -109,7 +110,7 @@ do {
 }
 ```
 
-`RetryPolicy` (in `TornadoConfiguration`) retries `429` and `5xx` responses with a growing wait, or the wait given by `Retry-After`. Requests that create jobs (`createJob`, `createBulkJobs`, `retryJob`) are retried after a `5xx` only when the API sends retry advice, because such an error can follow a recorded write; set `retryJobCreationOnAmbiguousFailure` to change this. Timeouts are set per attempt with `requestTimeout`.
+`RetryPolicy` (in `TornadoConfiguration`) retries `429` and `5xx` responses with a growing wait, or the wait given by `Retry-After`. Requests that create jobs (`createJob`, `createBulkJobs`, `retryJob`) are retried after a `503` that carries retry advice but not after another `5xx`, because such an error can follow a recorded write; set `retryJobCreationOnAmbiguousFailure` to change this. Timeouts are set per attempt with `requestTimeout`.
 
 ```swift
 let tornado = TornadoClient(apiKey: key, configuration: TornadoConfiguration(
@@ -123,14 +124,20 @@ let tornado = TornadoClient(apiKey: key, configuration: TornadoConfiguration(
 Read the raw body and the headers in your HTTP framework, then:
 
 ```swift
+import Foundation
 import TornadoAPI
+
+/// Header names are case-insensitive, and often arrive in lowercase.
+func header(_ name: String, in headers: [String: String]) -> String? {
+    headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
+}
 
 /// Returns the HTTP status to answer with.
 func handleTornadoWebhook(headers: [String: String], body: Data) -> Int {
     // Organization endpoint (Dashboard › Webhooks) in "Simple key" mode:
     // compare the X-Tornado-Webhook-Key header with the key saved at creation.
     let expected = ProcessInfo.processInfo.environment["TORNADO_WEBHOOK_KEY"] ?? ""
-    guard TornadoWebhook.isValidKey(headers[TornadoWebhook.keyHeaderName], expected: expected) else {
+    guard TornadoWebhook.isValidKey(header(TornadoWebhook.keyHeaderName, in: headers), expected: expected) else {
         return 401
     }
     guard let event = try? TornadoWebhook.decodeOrganizationEvent(body) else { return 400 }
@@ -157,7 +164,7 @@ When signing is enabled for your key, these notifications carry an `X-Tornado-Si
 ```swift
 try TornadoWebhook.verifySignature(
     payload: body,
-    header: headers[TornadoWebhook.signatureHeaderName],
+    header: header(TornadoWebhook.signatureHeaderName, in: headers),
     secret: signingSecret,                 // Data
     tolerance: 300,                        // your replay window, in seconds
     hmac: .sha256,                         // per your signing contract
