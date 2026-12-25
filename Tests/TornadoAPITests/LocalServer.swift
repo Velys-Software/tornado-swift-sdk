@@ -9,7 +9,7 @@ final class LocalServer: @unchecked Sendable {
     private let lock = NSLock()
     private let listener: Int32
     private var received: [String] = []
-    private var silent: [Int32] = []
+    private var open: Set<Int32> = []
     let baseURL: URL
 
     /// Every request received, as text.
@@ -19,7 +19,8 @@ final class LocalServer: @unchecked Sendable {
     }
 
     /// - Parameter respond: Returns the raw answer to the request of the given rank
-    ///   (from 0), or `nil` to stay silent. The connection is closed after an answer.
+    ///   (from 0), or `nil` to stay silent. The connection is closed after an answer,
+    ///   unless the answer says `Connection: keep-alive`.
     init(respond: @escaping @Sendable (Int, String) -> String?) throws {
         signal(SIGPIPE, SIG_IGN)
         #if canImport(Glibc)
@@ -45,7 +46,7 @@ final class LocalServer: @unchecked Sendable {
             while true {
                 let connection = accept(descriptor, nil, nil)
                 guard connection >= 0 else { return }
-                serve(connection, respond)
+                Thread.detachNewThread { [self] in serve(connection, respond) }
             }
         }
     }
@@ -54,29 +55,33 @@ final class LocalServer: @unchecked Sendable {
         shutdown(listener, Int32(SHUT_RDWR))
         close(listener)
         lock.lock(); defer { lock.unlock() }
-        silent.forEach { _ = close($0) }
-        silent = []
+        open.forEach { _ = shutdown($0, Int32(SHUT_RDWR)) }
     }
 
-    static func answer(_ status: Int, _ body: String = "", headers: [String] = []) -> String {
-        (["HTTP/1.1 \(status) Status", "Content-Length: \(body.utf8.count)", "Connection: close"] + headers)
+    static func answer(_ status: Int, _ body: String = "", headers: [String] = [], keepAlive: Bool = false) -> String {
+        (["HTTP/1.1 \(status) Status", "Content-Length: \(body.utf8.count)",
+          "Connection: \(keepAlive ? "keep-alive" : "close")"] + headers)
             .joined(separator: "\r\n") + "\r\n\r\n" + body
     }
 
     private func serve(_ connection: Int32, _ respond: (Int, String) -> String?) {
-        let request = Self.readRequest(connection)
         lock.lock()
-        let rank = received.count
-        received.append(request)
+        open.insert(connection)
         lock.unlock()
-        guard let answer = respond(rank, request) else {
+        while true {
+            let request = Self.readRequest(connection)
+            if request.isEmpty { break }
             lock.lock()
-            silent.append(connection)
+            let rank = received.count
+            received.append(request)
             lock.unlock()
-            return
+            guard let answer = respond(rank, request) else { continue }
+            let bytes = Array(answer.utf8)
+            _ = send(connection, bytes, bytes.count, 0)
+            guard answer.contains("Connection: keep-alive") else { break }
         }
-        let bytes = Array(answer.utf8)
-        _ = send(connection, bytes, bytes.count, 0)
+        lock.lock(); defer { lock.unlock() }
+        open.remove(connection)
         _ = close(connection)
     }
 

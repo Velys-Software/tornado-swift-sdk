@@ -450,6 +450,23 @@ public enum CreateJobResult: Decodable, Sendable, Hashable {
     }
 }
 
+/// Response of `POST /jobs` with its notice, from ``TornadoClient/createJobWithNotice(_:)``.
+public struct JobCreation: Decodable, Sendable, Hashable {
+    /// The job or the batch created.
+    public let result: CreateJobResult
+    /// Informational notice when the requested conversion will not be applied.
+    public let reencodingNotice: String?
+
+    enum CodingKeys: String, CodingKey {
+        case reencodingNotice = "reencoding_notice"
+    }
+
+    public init(from decoder: Decoder) throws {
+        result = try CreateJobResult(from: decoder)
+        reencodingNotice = try decoder.container(keyedBy: CodingKeys.self).lenient(String.self, forKey: .reencodingNotice)
+    }
+}
+
 /// A batch created by `POST /jobs` from a playlist, a channel or a Spotify show.
 public struct BatchCreation: Decodable, Sendable, Hashable {
     public let batchID: String
@@ -469,6 +486,8 @@ public struct BatchCreation: Decodable, Sendable, Hashable {
     public let channelID: String?
     /// YouTube channels: uploads playlist ID.
     public let playlistID: String?
+    /// Informational notice when the requested conversion will not be applied.
+    public let reencodingNotice: String?
 
     enum CodingKeys: String, CodingKey {
         case paused, episodes
@@ -479,6 +498,7 @@ public struct BatchCreation: Decodable, Sendable, Hashable {
         case videoJobs = "video_jobs"
         case channelID = "channel_id"
         case playlistID = "playlist_id"
+        case reencodingNotice = "reencoding_notice"
     }
 
     public init(from decoder: Decoder) throws {
@@ -492,6 +512,7 @@ public struct BatchCreation: Decodable, Sendable, Hashable {
         videoJobs = c.lenient([String].self, forKey: .videoJobs)
         channelID = c.lenient(String.self, forKey: .channelID)
         playlistID = c.lenient(String.self, forKey: .playlistID)
+        reencodingNotice = c.lenient(String.self, forKey: .reencodingNotice)
     }
 
     /// Job IDs of the batch, whichever field the response used.
@@ -546,11 +567,14 @@ public struct RetryJobResult: Decodable, Sendable, Hashable {
     /// ID of the original job, which is left unchanged.
     public let originalJobID: String
     public let message: String?
+    /// Informational notice when the requested conversion will not be applied.
+    public let reencodingNotice: String?
 
     enum CodingKeys: String, CodingKey {
         case message
         case jobID = "job_id"
         case originalJobID = "original_job_id"
+        case reencodingNotice = "reencoding_notice"
     }
 }
 

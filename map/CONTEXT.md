@@ -12,8 +12,8 @@ Tout le code de la bibliothèque est actif. Les tests et exemples ne sont pas li
 
 | Nom | Sens 1 | Sens 2 |
 |---|---|---|
-| Authentification d'un webhook | Clé partagée comparée : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:33` | Signature HMAC d'un webhook de job, quand la signature est activée pour la clé : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:77` |
-| Événement | Événement de job : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:103` | Événement d'organisation : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:108` |
+| Authentification d'un webhook | Clé partagée comparée : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:43` | Signature HMAC d'un webhook de job, quand la signature est activée pour la clé : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:105` |
+| Événement | Événement de job : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:131` | Événement d'organisation : `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:136` |
 
 ## Frontières
 

@@ -27,7 +27,7 @@ final class JobsTests: MockedTestCase {
         XCTAssertEqual(request.method, "POST")
         XCTAssertEqual(request.url.absoluteString, "https://api.test.invalid/jobs")
         XCTAssertEqual(request.header("x-api-key"), testAPIKey)
-        XCTAssertEqual(request.header("User-Agent"), "tornado-sdk-swift/0.1.0")
+        XCTAssertEqual(request.header("User-Agent"), "tornado-sdk-swift/\(TornadoClient.version)")
         XCTAssertEqual(request.header("Content-Type"), "application/json")
 
         let body = try XCTUnwrap(request.jsonBody)
@@ -129,7 +129,7 @@ final class JobsTests: MockedTestCase {
          "description":"The official video","release_date":"2009-10-25T00:00:00Z","folder":"music-videos",
          "download_speed_mbps":45.2,"upload_speed_mbps":120.5,"extract_duration_ms":800,
          "download_duration_ms":3200,"total_duration_ms":8050,"file_size":52428800,
-         "native_video_codec":"avc1","native_audio_codec":"mp4a","download_strategy":"native",
+         "native_video_codec":"avc1","native_audio_codec":"mp4a","download_strategy":"primary",
          "cascade_total_attempts":1,"download_retries":1,"upload_retries":0,"queue_wait_ms":450,
          "requested_quality":"best","actual_quality":"1080p","webhook_status":"delivered",
          "created_at":1705507200000,"finished_at":1705507260000,
@@ -152,7 +152,7 @@ final class JobsTests: MockedTestCase {
         XCTAssertEqual(job.actualQuality, "1080p")
         XCTAssertEqual(job.metrics.downloadSpeedMbps, 45.2)
         XCTAssertEqual(job.metrics.totalDurationMs, 8050)
-        XCTAssertEqual(job.metrics.downloadStrategy, "native")
+        XCTAssertEqual(job.metrics.downloadStrategy, "primary")
         XCTAssertEqual(job.options.format, .mp4)
         XCTAssertEqual(job.options.videoCodec, .copy)
         XCTAssertEqual(job.options.maxResolution, .p1080)

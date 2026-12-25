@@ -7,7 +7,9 @@ public struct TornadoConfiguration: Sendable {
 
     /// API base URL.
     public var baseURL: URL
-    /// Timeout of one HTTP attempt, in seconds. Default: 60.
+    /// Longest time without any data during one HTTP attempt, in seconds. Default: 60.
+    ///
+    /// On Linux, rounded up to a whole number of seconds, at least 1.
     public var requestTimeout: TimeInterval
     /// Automatic retries on `429`, `5xx` and connection failures.
     public var retryPolicy: RetryPolicy
@@ -33,6 +35,7 @@ public struct TornadoConfiguration: Sendable {
 ///   carries retry advice, or when ``retryJobCreationOnAmbiguousFailure`` is `true`.
 /// - A connection that could not be opened is retried for every request. A timeout or
 ///   a dropped connection is retried except for job creation (same opt-in).
+/// - A job creation confirmed by a 2xx status is never sent again, even if its body is cut.
 /// - A wait longer than ``maxDelay`` is not performed: the error is thrown instead,
 ///   with ``TornadoAPIError/retryAfter`` set.
 public struct RetryPolicy: Sendable, Hashable {

@@ -62,7 +62,7 @@ final class RedactionTests: MockedTestCase {
             var original = URLRequest(url: origin)
             original.httpMethod = method
             var result: URL?
-            SameOriginRedirectGuard().urlSession(
+            SessionDelegate().urlSession(
                 session, task: session.dataTask(with: original), willPerformHTTPRedirection: response,
                 newRequest: URLRequest(url: URL(string: target)!), completionHandler: { result = $0?.url }
             )

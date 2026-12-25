@@ -1,0 +1,32 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      matrix:
+        swift: ['5.9', 'latest']
+    runs-on: ubuntu-latest
+    container: swift:${{ matrix.swift }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sources that differ from a published tag need a new version
+        run: |
+          version=$(sed -n 's/.*static let version = "\(.*\)"/\1/p' Sources/TornadoAPI/TornadoClient.swift)
+          test -n "$version"
+          if git rev-parse -q --verify "refs/tags/$version"; then git diff --exit-code --stat "refs/tags/$version" -- Sources; fi

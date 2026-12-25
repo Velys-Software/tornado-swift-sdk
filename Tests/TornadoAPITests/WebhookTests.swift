@@ -15,6 +15,17 @@ final class WebhookTests: XCTestCase {
         XCTAssertEqual(TornadoWebhook.keyHeaderName, "X-Tornado-Webhook-Key")
     }
 
+    func testSimpleKeyIsFoundWhateverTheCaseOfTheHeaderName() {
+        for name in ["X-Tornado-Webhook-Key", "x-tornado-webhook-key"] {
+            XCTAssertTrue(TornadoWebhook.isValidKey(in: ["Host": "h", name: "whk"], expected: "whk"), name)
+            XCTAssertFalse(TornadoWebhook.isValidKey(in: [name: "other"], expected: "whk"), name)
+        }
+        XCTAssertFalse(TornadoWebhook.isValidKey(in: ["Host": "whk"], expected: "whk"))
+        // Two values for one header: neither can be trusted.
+        XCTAssertFalse(TornadoWebhook.isValidKey(
+            in: ["X-Tornado-Webhook-Key": "whk", "x-tornado-webhook-key": "other"], expected: "whk"))
+    }
+
     // MARK: Signature header
 
     func testParseSignatureHeader() throws {
@@ -85,6 +96,20 @@ final class WebhookTests: XCTestCase {
         XCTAssertNoThrow(try verify(rotated))
     }
 
+    func testSignatureIsFoundWhateverTheCaseOfTheHeaderName() throws {
+        func verify(_ headers: [String: String]) throws {
+            try TornadoWebhook.verifySignature(payload: body, headers: headers, secret: secret, tolerance: 300,
+                                               hmac: testHMAC, signedContent: layout, now: now)
+        }
+        let valid = header(timestamp: 1_700_000_000, hmac: testHMAC)
+        for name in ["X-Tornado-Signature", "x-tornado-signature"] {
+            XCTAssertNoThrow(try verify([name: valid]), name)
+        }
+        XCTAssertThrowsError(try verify(["Host": valid])) {
+            XCTAssertEqual($0 as? WebhookVerificationError, .missingSignature)
+        }
+    }
+
     func testEmptySecretIsRejected() {
         let mac = testHMAC.compute(Data(), layout("1700000000", body))
         let forged = "t=1700000000,v1=" + mac.map { String(format: "%02x", $0) }.joined()
@@ -151,7 +176,8 @@ final class WebhookTests: XCTestCase {
         let event = try TornadoWebhook.decodeEvent(Data("""
         {"type":"job_completed","job_id":"550e8400","status":"completed","url":"https://youtube.com/watch?v=x",
          "key":"videos/my-video.mp4","s3_url":null,"folder":"my-folder","title":"My Video Title",
-         "description":"Video description","release_date":"2026-01-19T06:00:00Z",
+         "description":"Video description","release_date":"2026-01-19T06:00:00Z","channel":"My Channel","reencoding_notice":"n",
+         "content_notice":{"code":"beginning_unavailable","message":"m","estimated_start_seconds":1764.0,"first_served_segment":1764},
          "subtitle_key":"videos/my-video.en.vtt","subtitle_url":"https://bucket/sub.vtt",
          "clip_files":[{"clip_start":"0","clip_end":"10","s3_key":"k","s3_url":"https://u","file_size":5}]}
         """.utf8))
@@ -162,6 +188,10 @@ final class WebhookTests: XCTestCase {
         XCTAssertEqual(completed.contentDescription, "Video description")
         XCTAssertEqual(completed.subtitleKey, "videos/my-video.en.vtt")
         XCTAssertEqual(completed.clipFiles?.count, 1)
+        XCTAssertEqual(completed.channel, "My Channel")
+        XCTAssertEqual(completed.reencodingNotice, "n")
+        XCTAssertEqual(completed.contentNotice?.code, "beginning_unavailable")
+        XCTAssertEqual(completed.contentNotice?.firstServedSegment, 1764)
     }
 
     func testDecodeFailureWarningSkippedProcessingProgressAndBatchEvents() throws {
