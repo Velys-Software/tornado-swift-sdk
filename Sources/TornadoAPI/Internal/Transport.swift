@@ -115,6 +115,8 @@ extension URLError {
         guard nsError.domain == NSURLErrorDomain else {
             return URLError(.unknown, userInfo: [NSLocalizedDescriptionKey: nsError.localizedDescription])
         }
-        return URLError(URLError.Code(rawValue: nsError.code), userInfo: nsError.userInfo)
+        // This initializer is failable on Linux and not on Apple platforms.
+        let code: URLError.Code? = URLError.Code(rawValue: nsError.code)
+        return URLError(code ?? .unknown, userInfo: nsError.userInfo)
     }
 }

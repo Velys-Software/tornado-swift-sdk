@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import XCTest
 @testable import TornadoAPI
 
@@ -42,6 +45,28 @@ final class RedactionTests: MockedTestCase {
         }
     }
 
+    func testRedirectGuardKeepsOnlyTheSameOrigin() throws {
+        let origin = URL(string: "https://api.test.invalid/usage")!
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let response = try XCTUnwrap(HTTPURLResponse(url: origin, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: nil))
+        func followed(_ target: String) -> URL? {
+            var result: URL?
+            SameOriginRedirectGuard().urlSession(
+                session, task: session.dataTask(with: origin), willPerformHTTPRedirection: response,
+                newRequest: URLRequest(url: URL(string: target)!), completionHandler: { result = $0?.url }
+            )
+            return result
+        }
+
+        XCTAssertEqual(followed("https://api.test.invalid/v2/usage")?.path, "/v2/usage")
+        XCTAssertNil(followed("https://elsewhere.test.invalid/usage"))
+        XCTAssertNil(followed("http://api.test.invalid/usage"))
+        XCTAssertNil(followed("https://api.test.invalid:8443/usage"))
+    }
+
+    // Foundation on Linux stops the process when a URLProtocol reports a redirect.
+    #if !canImport(FoundationNetworking)
     func testKeyIsNotForwardedOnCrossOriginRedirect() async throws {
         MockURLProtocol.enqueue(
             .redirect(to: URL(string: "https://elsewhere.test.invalid/collect")!),
@@ -63,6 +88,7 @@ final class RedactionTests: MockedTestCase {
         XCTAssertEqual(usage.usageCount, 7)
         XCTAssertEqual(MockURLProtocol.requests.last?.header("x-api-key"), testAPIKey)
     }
+    #endif
 
     func testRequestsDoNotPrintStorageCredentialsOrCookies() {
         let request = CreateJobRequest(
