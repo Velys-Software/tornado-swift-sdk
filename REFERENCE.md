@@ -1,6 +1,6 @@
 # Tornado Swift SDK reference
 
-Describes version 0.1.0 of the SDK.
+Describes version 0.1.1 of the SDK.
 
 This page lists the main types and methods of the SDK. For a guided introduction, read the [README](README.md). For the meaning of every API field, read the [API documentation](https://docs.tornadoapi.io).
 
@@ -24,7 +24,7 @@ This page lists the main types and methods of the SDK. For a guided introduction
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Velys-Software/tornado-swift-sdk.git", from: "0.1.0"),
+    .package(url: "https://github.com/Velys-Software/tornado-swift-sdk.git", from: "0.1.1"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -33,8 +33,8 @@ targets: [
 ]
 ```
 
-- Module `TornadoAPI`, version 0.1.0, Swift tools 5.9.
-- macOS 12, iOS 15 or later. No dependency. Version 0.1.0 does not compile on Linux (checked with Swift 5.10).
+- Module `TornadoAPI`, version 0.1.1, Swift tools 5.9.
+- macOS 12, iOS 15 or later, and Linux. No dependency.
 
 ## Client and options
 
@@ -55,7 +55,7 @@ let custom = TornadoClient(apiKey: key, configuration: TornadoConfiguration(
 |---|---|---|
 | `apiKey` | required | API key, sent in the `x-api-key` header |
 | `TornadoConfiguration.baseURL` | `https://api.tornadoapi.io` | API base URL |
-| `TornadoConfiguration.requestTimeout` | 60 seconds | Timeout of one HTTP attempt |
+| `TornadoConfiguration.requestTimeout` | 60 seconds | Longest time without any data in one HTTP attempt. On Linux, rounded up to a whole number of seconds |
 | `TornadoConfiguration.retryPolicy` | `RetryPolicy()` | See [Retries and timeouts](#retries-and-timeouts) |
 | `sessionConfiguration` | ephemeral | `URLSessionConfiguration`, for example to set a proxy |
 
@@ -68,6 +68,7 @@ Every method is `async throws`.
 | Method | Route | Returns |
 |---|---|---|
 | `createJob(_ request: CreateJobRequest)`, `createJob(url:)` | `POST /jobs` | `CreateJobResult` |
+| `createJobWithNotice(_ request: CreateJobRequest)` | `POST /jobs` | `JobCreation` |
 | `getJob(id:)` | `GET /jobs/{id}` | `Job` |
 | `listJobs(limit:offset:status:)` | `GET /jobs` | `JobPage` |
 | `cancelJob(id:)` | `DELETE /jobs/{id}` | `CancelJobResult` |
@@ -86,7 +87,7 @@ Every method is `async throws`.
 
 The parameters of `listJobs` are optional, and so is `storage` in `deleteJobFile`.
 
-`CreateJobResult` is an enum: `.job(id:)` or `.batch(BatchCreation)`. The properties `jobID` and `batch` read it without a switch. `BatchCreation.jobIDs` lists the children.
+`CreateJobResult` is an enum: `.job(id:)` or `.batch(BatchCreation)`. The properties `jobID` and `batch` read it without a switch. `BatchCreation.jobIDs` lists the children. `createJobWithNotice` sends the same request as `createJob` and returns this enum in `result`, with `reencodingNotice`, set when the conversion asked for will not be applied.
 
 The SDK does not manage account settings (saved destinations, notifications); use the dashboard.
 
@@ -147,6 +148,8 @@ The main properties of `Job` are:
 | `subtitleURL` | Delivery URL of the subtitles |
 | `thumbnailURL` | Delivery URL of the thumbnail |
 | `clipFiles` | One entry per clip, in request order |
+| `contentNotice` | Set when the file does not start at the beginning of the video |
+| `reencodingNotice` | Set when the file was delivered without the conversion asked for |
 | `fileSize` | Size of the delivered file, in bytes |
 | `error` | Human-readable reason; the text can change |
 | `errorType` | `error` or `warning` |
@@ -182,13 +185,13 @@ The main properties of `Job` are:
 | `waitForJob` | 3 seconds | 600 seconds |
 | `waitForBatch` | 10 seconds | 3600 seconds |
 
-When the time is over, the method throws `TornadoError.jobWaitTimedOut(lastKnown:timeout:)` or `TornadoError.batchWaitTimedOut(lastKnown:timeout:)`, with the last state read. `JobStatus.isFinal` gives the same test; `.unknown` is not final.
+When the time is over, the method throws `TornadoError.jobWaitTimedOut(lastKnown:timeout:)` or `TornadoError.batchWaitTimedOut(lastKnown:timeout:)`, with the last state read. If no read succeeded, it throws `TornadoError.network` with the code `.timedOut`. The limit also bounds the reads and their retries; only the last read can pass it, by about 1 second. `JobStatus.isFinal` gives the same test; `.unknown` is not final.
 
 ## Bulk requests and batches
 
 A bulk request and a batch are different things:
 
-- A **bulk request** submits 1 to 100 URLs that share the same options. Its `batch_id` groups the jobs, but it cannot be read with `GET /batch/{id}`: follow each returned job ID. The API can accept only part of the list: compare the returned total with the number of URLs you sent. `rejected_jobs` in the response then gives the refused positions, from 0. This version does not expose that field.
+- A **bulk request** submits 1 to 100 URLs that share the same options. Its `batch_id` groups the jobs, but it cannot be read with `GET /batch/{id}`: follow each returned job ID. The API can accept only part of the list: compare the returned total with the number of URLs you sent. `rejectedJobs` then gives the positions, from 0, of the items to submit again. It is `nil` when every item was accepted.
 - A **batch** is created by the API when the URL of a job is a playlist, a channel or a Spotify show. It has its own status and counters. A video link that also names a playlist (`watch?v=…&list=PL…`) counts as a playlist: every video is downloaded, and each one is billed.
 
 | Batch status | Meaning |
@@ -207,8 +210,8 @@ Each item of `BulkJobRequest.jobs` is a string literal or `BulkJobItem(url:filen
 | `TornadoError` case | Meaning |
 |---|---|
 | `.api(TornadoAPIError)` | HTTP error |
-| `.network(URLError)` | No HTTP response |
-| `.decoding(DecodingFailure)` | A success response could not be decoded |
+| `.network(URLError)` | No complete HTTP response, or a wait that reached its limit before any read succeeded |
+| `.decoding(DecodingFailure)` | A success response could not be decoded. After a creation call, the job exists but its ID is lost |
 | `.jobWaitTimedOut(lastKnown:timeout:)` | `waitForJob` reached its limit |
 | `.batchWaitTimedOut(lastKnown:timeout:)` | `waitForBatch` reached its limit |
 | `.invalidArgument(String)` | An argument was refused before sending |
@@ -231,15 +234,22 @@ Branch on the status and on the failure kind, not on the text of the error.
 | Situation | Reads and repeatable calls | `createJob`, `createBulkJobs`, `retryJob` |
 |---|---|---|
 | 429 | retried | retried |
-| 5xx | retried | retried only when the API gives a delay, or when the option is on |
+| 503 with a delay given by the API | retried | retried |
+| Other 5xx | retried | not retried, unless the option is on |
 | Timeout or lost connection | retried | not retried, unless the option is on |
 | Connection not opened | retried | retried |
 
 Turning the option on can create a job twice. A delay given by the API (`Retry-After` in seconds or as a date, or `retry_after` in the body) replaces the computed wait. When it is longer than `maxDelay`, the error is thrown at once. `RetryPolicy.none` disables retries.
 
-A redirect to another origin is refused, so the API key is never sent there.
+When the API accepted a creation but the answer was cut, nothing is sent again, even with the option on. The error is `TornadoError.decoding`: find the job with `listJobs`.
 
-**Before you submit again after an error:** an error without a response does not prove that nothing was created. The API can keep creating jobs, for example for a long channel, after the client gave up. Look at `listJobs` first, because a second submission is downloaded and billed too.
+When the answer to `cancelJob` or `deleteJobFile` is lost, the next attempt can get a 400 because the first one worked. `cancelJob` then reads the job once and succeeds if it is `Cancelled`. `deleteJobFile` throws the first failure, not the misleading 400.
+
+A redirect to another origin is refused, so the API key is never sent there. A redirect that would change the method of the request is refused too. On Linux, only `GET` requests follow a redirect.
+
+**Before you submit again after an error:** an error without a response does not prove that nothing was created. The API can keep creating jobs, for example for a long channel, after the client gave up. Look at `listJobs` first, because a second submission is downloaded and billed too. The jobs of a batch carry its batch ID.
+
+**Large playlists, channels and shows** can take minutes to list, and the API answers only once the list is complete. Use a client created with `requestTimeout: 120` for that call. Beyond about 2 minutes, a gateway can answer 5xx while the batch is still being created.
 
 The end of a wait does not stop the job: it continues on the server. [Cancelling a job](https://docs.tornadoapi.io/api-reference/jobs/cancel) while it downloads is billed for the data already downloaded.
 
@@ -261,9 +271,11 @@ Tornado has two families of notifications. Endpoints created for an organization
 
 | Static member of `TornadoWebhook` | Role |
 |---|---|
-| `isValidKey(_:expected:)` | Compares the shared key in constant time; returns a boolean |
+| `isValidKey(in:expected:)` | Finds the key in all the headers of the request, whatever the case of their names, and compares it in constant time; returns a boolean |
+| `isValidKey(_:expected:)` | Same check on the value of the header |
 | `parseSignatureHeader(_:)` | Returns a `WebhookSignature` |
-| `verifySignature(payload:header:secret:tolerance:hmac:signedContent:now:)` | Checks the HMAC and the age of the timestamp |
+| `verifySignature(payload:headers:secret:tolerance:hmac:signedContent:now:)` | Finds the signature in all the headers of the request, then checks the HMAC and the age of the timestamp |
+| `verifySignature(payload:header:secret:tolerance:hmac:signedContent:now:)` | Same check on the value of the header |
 | `decodeEvent(_:)` | Decodes a job event into the `WebhookEvent` enum |
 | `decodeOrganizationEvent(_:)` | Decodes an `OrganizationWebhookEvent` |
 | `keyHeaderName`, `signatureHeaderName` | Header names |
@@ -296,15 +308,14 @@ if let jobID = result.jobID {
 Submit several URLs:
 
 ```swift
-let bulk = try await tornado.createBulkJobs(BulkJobRequest(
+let request = BulkJobRequest(
     jobs: ["https://www.youtube.com/watch?v=VIDEO_ID",
            BulkJobItem(url: "https://www.youtube.com/watch?v=VIDEO_ID_2", filename: "second")],
     folder: "my-folder"
-))
+)
+let bulk = try await tornado.createBulkJobs(request)
 print(bulk.jobIDs)
-if bulk.totalJobs < 2 {
-    print("some URLs were refused")
-}
+let again = (bulk.rejectedJobs ?? []).map { request.jobs[$0] }  // submit these again
 ```
 
 Verify an organization webhook (endpoint in shared key mode):
@@ -313,9 +324,9 @@ Verify an organization webhook (endpoint in shared key mode):
 import Foundation
 import TornadoAPI
 
-func handle(receivedKey: String?, body: Data) -> Int {
+func handle(headers: [String: String], body: Data) -> Int {
     let expected = ProcessInfo.processInfo.environment["TORNADO_WEBHOOK_KEY"] ?? ""
-    guard TornadoWebhook.isValidKey(receivedKey, expected: expected) else { return 401 }
+    guard TornadoWebhook.isValidKey(in: headers, expected: expected) else { return 401 }
     guard let event = try? TornadoWebhook.decodeOrganizationEvent(body) else { return 400 }
     print(event.event, event.deliveryID, event.jobID ?? "-")
     return 200
@@ -329,7 +340,7 @@ swift build
 swift test
 ```
 
-Tests use a simulated HTTP server (`MockURLProtocol`) and never call the real API. `ReadmeExamplesTests.swift` covers the README examples.
+Tests use a simulated server (`MockURLProtocol`) and a local HTTP server, and never call the real API. `ReadmeExamplesTests.swift` covers the README examples, and `DocumentedFieldsTests.swift` compares the types with the fields of the API documentation. GitHub Actions runs them on macOS and on Linux (Swift 5.9 and the latest version).
 
 | Path under `Sources/TornadoAPI/` | Content |
 |---|---|
@@ -342,4 +353,4 @@ Tests use a simulated HTTP server (`MockURLProtocol`) and never call the real AP
 
 ## Publishing
 
-Swift Package Manager reads the versions from the Git tags of this repository: `0.1.0`, without a `v` prefix, is the current one. Change `TornadoClient.version`, run the tests, then create the tag. The repository contains no release automation.
+Swift Package Manager reads the versions from the Git tags of this repository: for example `0.1.1`, without a `v` prefix. Change `TornadoClient.version`, run the tests, then create the tag. The repository contains no release automation.
