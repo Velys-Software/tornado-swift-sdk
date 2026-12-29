@@ -73,15 +73,21 @@ public struct JobCompletedEvent: Decodable, Sendable, Hashable {
     /// Content description (JSON field `description`).
     public let contentDescription: String?
     public let releaseDate: String?
+    /// Name of the source channel.
+    public let channel: String?
     public let subtitleKey: String?
     public let subtitleURL: String?
     public let thumbnailKey: String?
     public let thumbnailURL: String?
     /// Outputs of a multi-clip job, in request order.
     public let clipFiles: [ClipFile]?
+    /// Set when the file does not start at the beginning of the video.
+    public let contentNotice: ContentNotice?
+    /// Set when the requested conversion was not applied.
+    public let reencodingNotice: String?
 
     enum CodingKeys: String, CodingKey {
-        case url, status, key, folder, title
+        case url, status, key, folder, title, channel
         case jobID = "job_id"
         case s3URL = "s3_url"
         case contentDescription = "description"
@@ -91,6 +97,8 @@ public struct JobCompletedEvent: Decodable, Sendable, Hashable {
         case thumbnailKey = "thumbnail_key"
         case thumbnailURL = "thumbnail_url"
         case clipFiles = "clip_files"
+        case contentNotice = "content_notice"
+        case reencodingNotice = "reencoding_notice"
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,11 +112,14 @@ public struct JobCompletedEvent: Decodable, Sendable, Hashable {
         title = c.lenient(String.self, forKey: .title)
         contentDescription = c.lenient(String.self, forKey: .contentDescription)
         releaseDate = c.lenient(String.self, forKey: .releaseDate)
+        channel = c.lenient(String.self, forKey: .channel)
         subtitleKey = c.lenient(String.self, forKey: .subtitleKey)
         subtitleURL = c.lenient(String.self, forKey: .subtitleURL)
         thumbnailKey = c.lenient(String.self, forKey: .thumbnailKey)
         thumbnailURL = c.lenient(String.self, forKey: .thumbnailURL)
         clipFiles = c.lenient([ClipFile].self, forKey: .clipFiles)
+        contentNotice = c.lenient(ContentNotice.self, forKey: .contentNotice)
+        reencodingNotice = c.lenient(String.self, forKey: .reencodingNotice)
     }
 }
 

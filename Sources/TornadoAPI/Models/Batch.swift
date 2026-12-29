@@ -41,7 +41,10 @@ public struct Batch: Decodable, Sendable, Hashable {
 
     /// Children that reached an end: completed + failed + skipped.
     public var processedEpisodes: Int {
-        completedEpisodes + failedEpisodes + (skippedEpisodes ?? 0)
+        [failedEpisodes, skippedEpisodes ?? 0].reduce(completedEpisodes) { total, count in
+            let (sum, overflow) = total.addingReportingOverflow(count)
+            return overflow ? .max : sum
+        }
     }
 
     /// `true` when the status is `completed` or `finished`, or when every child

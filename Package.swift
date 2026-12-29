@@ -19,6 +19,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TornadoAPI"),
-        .testTarget(name: "TornadoAPITests", dependencies: ["TornadoAPI"]),
+        .testTarget(name: "TornadoAPITests", dependencies: ["TornadoAPI"],
+                    resources: [.copy("documented_fields.json")]),
     ]
 )

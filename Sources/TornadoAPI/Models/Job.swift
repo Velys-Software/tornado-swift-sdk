@@ -158,6 +158,42 @@ public struct ClipFile: Decodable, Sendable, Hashable {
     }
 }
 
+/// Why the file of a `Completed` job does not start at the beginning of the video (`content_notice`).
+///
+/// The job is not a failure: the rest of the video is delivered.
+public struct ContentNotice: Decodable, Sendable, Hashable {
+    /// `beginning_unavailable`: the first part of a live replay could not be retrieved.
+    public let code: String
+    /// English sentence for humans. Read the other fields instead of parsing it.
+    public let message: String?
+    /// Estimated position in the video, in seconds, at which the file starts.
+    public let estimatedStartSeconds: Double?
+    /// Sequence number of the first segment served by the source; 0 is the beginning of the video.
+    public let firstServedSegment: Int?
+    /// Measured duration of the file, in seconds. Present only when the source serves just the end of a live replay.
+    public let deliveredSeconds: Double?
+    /// Duration of the video announced by the source, in seconds. Present with ``deliveredSeconds`` only.
+    public let sourceDurationSeconds: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case code, message
+        case estimatedStartSeconds = "estimated_start_seconds"
+        case firstServedSegment = "first_served_segment"
+        case deliveredSeconds = "delivered_seconds"
+        case sourceDurationSeconds = "source_duration_seconds"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = try c.decode(String.self, forKey: .code)
+        message = c.lenient(String.self, forKey: .message)
+        estimatedStartSeconds = c.lenient(Double.self, forKey: .estimatedStartSeconds)
+        firstServedSegment = c.lenient(Int.self, forKey: .firstServedSegment)
+        deliveredSeconds = c.lenient(Double.self, forKey: .deliveredSeconds)
+        sourceDurationSeconds = c.lenient(Int.self, forKey: .sourceDurationSeconds)
+    }
+}
+
 /// Timing and processing statistics of a job. Present only once the job is persisted
 /// (completed or failed); every field is optional.
 public struct JobMetrics: Decodable, Sendable, Hashable {
@@ -322,6 +358,8 @@ public struct Job: Decodable, Sendable, Hashable {
     public let failure: JobFailure?
     /// Informational notice on a completed job whose requested conversion was not applied.
     public let reencodingNotice: String?
+    /// Set on a completed job whose file does not start at the beginning of the video.
+    public let contentNotice: ContentNotice?
     /// Title from the source platform.
     public let title: String?
     /// Video or episode description from the source platform (JSON field `description`).
@@ -369,6 +407,7 @@ public struct Job: Decodable, Sendable, Hashable {
         case failureKind = "failure_kind"
         case failure
         case reencodingNotice = "reencoding_notice"
+        case contentNotice = "content_notice"
         case contentDescription = "description"
         case releaseDate = "release_date"
         case requestedQuality = "requested_quality"
@@ -400,6 +439,7 @@ public struct Job: Decodable, Sendable, Hashable {
         failureKind = c.lenient(FailureKind.self, forKey: .failureKind)
         failure = c.lenient(JobFailure.self, forKey: .failure)
         reencodingNotice = c.lenient(String.self, forKey: .reencodingNotice)
+        contentNotice = c.lenient(ContentNotice.self, forKey: .contentNotice)
         title = c.lenient(String.self, forKey: .title)
         contentDescription = c.lenient(String.self, forKey: .contentDescription)
         releaseDate = c.lenient(String.self, forKey: .releaseDate)

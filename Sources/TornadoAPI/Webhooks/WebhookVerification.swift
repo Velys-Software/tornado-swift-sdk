@@ -9,11 +9,11 @@ import CryptoKit
 ///
 /// - **Simple key** (organization endpoints created in the dashboard): accept a request
 ///   only when its `X-Tornado-Webhook-Key` header matches the key saved at creation.
-///   Use ``isValidKey(_:expected:)``. Works on every platform.
+///   Use ``isValidKey(in:expected:)``. Works on every platform.
 /// - **HMAC signature** (per-job `webhook_url`, when signing is enabled for your key):
 ///   the `X-Tornado-Signature` header has the form `t=<unix-seconds>,v1=<hex-hmac>`,
 ///   and must be checked against the raw request body with a replay window.
-///   Use ``verifySignature(payload:header:secret:tolerance:hmac:signedContent:now:)``.
+///   Use ``verifySignature(payload:headers:secret:tolerance:hmac:signedContent:now:)``.
 ///   The public documentation does not state the digest algorithm or the exact bytes
 ///   that are signed, so both are parameters: take them from the signing contract
 ///   of your webhook family.
@@ -23,7 +23,17 @@ public enum TornadoWebhook {
     /// Header carrying the HMAC signature of a media-job webhook.
     public static let signatureHeaderName = "X-Tornado-Signature"
 
-    /// Checks the `X-Tornado-Webhook-Key` header of an organization endpoint in constant time.
+    /// Finds the `X-Tornado-Webhook-Key` header, whatever the case of its name, and checks it
+    /// like ``isValidKey(_:expected:)``.
+    ///
+    /// - Parameters:
+    ///   - headers: All the headers of the request.
+    ///   - expected: The key shown once when the endpoint was created.
+    public static func isValidKey(in headers: [String: String], expected: String) -> Bool {
+        isValidKey(value(of: keyHeaderName, in: headers), expected: expected)
+    }
+
+    /// Checks the value of an `X-Tornado-Webhook-Key` header in constant time.
     ///
     /// - Parameters:
     ///   - received: The header value, or `nil` when the header is missing.
@@ -58,14 +68,32 @@ public enum TornadoWebhook {
         return WebhookSignature(timestamp: seconds, rawTimestamp: rawTimestamp, signatures: signatures)
     }
 
-    /// Verifies the `X-Tornado-Signature` header of a media-job webhook.
+    /// Finds the `X-Tornado-Signature` header, whatever the case of its name, and verifies it
+    /// like ``verifySignature(payload:header:secret:tolerance:hmac:signedContent:now:)``.
+    ///
+    /// - Parameter headers: All the headers of the request.
+    /// - Throws: ``WebhookVerificationError``.
+    public static func verifySignature(
+        payload: Data,
+        headers: [String: String],
+        secret: Data,
+        tolerance: TimeInterval,
+        hmac: WebhookHMAC,
+        signedContent: (_ rawTimestamp: String, _ payload: Data) -> Data,
+        now: Date = Date()
+    ) throws {
+        try verifySignature(payload: payload, header: value(of: signatureHeaderName, in: headers), secret: secret,
+                            tolerance: tolerance, hmac: hmac, signedContent: signedContent, now: now)
+    }
+
+    /// Verifies the value of an `X-Tornado-Signature` header of a media-job webhook.
     ///
     /// Call it with the exact bytes received, before parsing the JSON.
     ///
     /// - Parameters:
     ///   - payload: The raw request body.
     ///   - header: The `X-Tornado-Signature` value, or `nil` when missing (always rejected).
-    ///   - secret: The signing secret, as bytes.
+    ///   - secret: The signing secret, as bytes. An empty secret is always rejected.
     ///   - tolerance: Your accepted replay window, in seconds. A timestamp further than
     ///     this from `now`, in either direction, is rejected.
     ///   - hmac: The HMAC function of your signing contract. On Apple platforms, use
@@ -85,6 +113,8 @@ public enum TornadoWebhook {
     ) throws {
         guard let header, !header.isEmpty else { throw WebhookVerificationError.missingSignature }
         let signature = try parseSignatureHeader(header)
+        // Anyone can compute an HMAC whose key is empty.
+        guard !secret.isEmpty else { throw WebhookVerificationError.signatureMismatch }
 
         let expected = Array(hmac.compute(secret, signedContent(signature.rawTimestamp, payload)))
         let matches = signature.signatures.contains { candidate in
@@ -105,6 +135,12 @@ public enum TornadoWebhook {
     /// Decodes the JSON body of an organization endpoint event.
     public static func decodeOrganizationEvent(_ payload: Data) throws -> OrganizationWebhookEvent {
         try JSONDecoder().decode(OrganizationWebhookEvent.self, from: payload)
+    }
+
+    /// `nil` when the header is missing, or present in several cases with different values.
+    private static func value(of name: String, in headers: [String: String]) -> String? {
+        let values = Set(headers.filter { $0.key.caseInsensitiveCompare(name) == .orderedSame }.values)
+        return values.count == 1 ? values.first : nil
     }
 
     static func constantTimeEquals(_ lhs: [UInt8], _ rhs: [UInt8]) -> Bool {

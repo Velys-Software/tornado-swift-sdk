@@ -3,6 +3,14 @@ import XCTest
 @testable import TornadoAPI
 
 final class BatchMetadataUsageTests: MockedTestCase {
+    func testBulkReportsRejectedItems() async throws {
+        MockURLProtocol.enqueue(.json(201, #"{"batch_id":"bulk-1","total_jobs":1,"job_ids":["a"],"rejected_jobs":[1]}"#))
+        let result = try await makeClient().createBulkJobs(BulkJobRequest(
+            jobs: ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=9bZkp7q19f0"]
+        ))
+        XCTAssertEqual(result.rejectedJobs, [1])
+    }
+
     func testBulkSendsItemsAndSharedOptions() async throws {
         MockURLProtocol.enqueue(.json(201, #"{"batch_id":"bulk-1","total_jobs":3,"job_ids":["a","b","c"]}"#))
         let result = try await makeClient().createBulkJobs(BulkJobRequest(
@@ -20,6 +28,7 @@ final class BatchMetadataUsageTests: MockedTestCase {
         XCTAssertEqual(result.batchID, "bulk-1")
         XCTAssertEqual(result.totalJobs, 3)
         XCTAssertEqual(result.jobIDs, ["a", "b", "c"])
+        XCTAssertNil(result.rejectedJobs)
 
         let request = try XCTUnwrap(lastRequest)
         XCTAssertEqual(request.method, "POST")

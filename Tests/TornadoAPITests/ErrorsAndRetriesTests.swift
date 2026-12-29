@@ -97,11 +97,25 @@ final class ErrorsAndRetriesTests: MockedTestCase {
             .json(503, #"{"error":"Service is draining, try another node","retry_after":30}"#),
             .json(201, #"{"job_id":"j1"}"#)
         )
-        // A job-creating request is retried on 5xx because the server gave retry advice.
+        // The API refuses with 503 and retry advice before it creates anything.
         let result = try await makeClient().createJob(url: "https://youtu.be/x")
 
         XCTAssertEqual(result.jobID, "j1")
         XCTAssertEqual(clock.sleeps, [30])
+    }
+
+    func testJobCreationIsNotRetriedWhenAGatewayAsksForARetry() async throws {
+        for status in [500, 502, 504, 520] {
+            MockURLProtocol.reset()
+            MockURLProtocol.enqueue(
+                .json(status, #"{"error":"gateway"}"#, headers: ["Retry-After": "1"]),
+                .json(201, #"{"job_id":"duplicate"}"#)
+            )
+            let error = await captureError { try await self.makeClient().createJob(url: "https://youtu.be/x") }
+
+            XCTAssertEqual((error as? TornadoError)?.apiError?.statusCode, status)
+            XCTAssertEqual(MockURLProtocol.requests.count, 1)
+        }
     }
 
     func testHTTPDateRetryAfter() {
@@ -217,6 +231,99 @@ final class ErrorsAndRetriesTests: MockedTestCase {
         }
         XCTAssertEqual(urlError.code, .timedOut)
         XCTAssertEqual(MockURLProtocol.requests.count, 1)
+    }
+
+    // MARK: Uncertain first attempt
+
+    func testRepeatedCancellationIsCheckedAfterAServerError() async throws {
+        MockURLProtocol.enqueue(
+            .json(502, "{}"),
+            .json(400, #"{"error":"Job cannot be cancelled (already finished)"}"#),
+            .json(200, #"{"id":"j","url":"u","status":"Cancelled"}"#)
+        )
+        let result = try await makeClient().cancelJob(id: "j")
+        XCTAssertEqual(result.status, .cancelled)
+    }
+
+    func testRefusedCancellationIsReportedWhenNoEarlierAttemptReachedTheAPI() async throws {
+        for harmless in [StubResponse.failure(URLError(.cannotConnectToHost)), .json(429, "{}")] {
+            MockURLProtocol.reset()
+            MockURLProtocol.enqueue(harmless, .json(400, #"{"error":"Job cannot be cancelled (already finished)"}"#))
+            let error = apiError(await captureError { try await self.makeClient().cancelJob(id: "j") })
+            XCTAssertEqual(error?.statusCode, 400)
+            XCTAssertEqual(MockURLProtocol.requests.count, 2)
+        }
+    }
+
+    func testRefusedFileDeletionAfterAServerErrorReportsTheServerError() async throws {
+        MockURLProtocol.enqueue(.json(500, #"{"error":"first"}"#), .json(400, #"{"error":"Job has no file to delete"}"#))
+        let error = apiError(await captureError { try await self.makeClient().deleteJobFile(id: "j") })
+        XCTAssertEqual(error?.message, "first")
+    }
+
+    func testUnreadableCreationSaysThatTheJobExists() async throws {
+        MockURLProtocol.enqueue(.json(201, #"{"job_id":"#))
+        let error = await captureError { try await self.makeClient().createJob(url: "https://youtu.be/x") }
+        XCTAssertTrue("\(error!)".contains("confirmed the creation, but the job ID was lost"), "\(error!)")
+    }
+
+    // MARK: Deadline of a wait
+
+    func testRetriesDoNotPassTheDeadlineOfAWait() async throws {
+        let refusal = StubResponse.json(503, #"{"error":"draining","retry_after":30}"#)
+        MockURLProtocol.enqueue(refusal, refusal, refusal)
+        let start = clock.environment.now()
+        let error = await captureError { try await self.makeClient().waitForJob(id: "j", timeout: 40) }
+
+        XCTAssertLessThanOrEqual(clock.environment.now() - start, 40)
+        guard case .network(let urlError)? = error as? TornadoError else {
+            return XCTFail("Unexpected error \(String(describing: error))")
+        }
+        XCTAssertEqual(urlError.code, .timedOut)
+        let cause = (urlError as NSError).userInfo[NSUnderlyingErrorKey] as? TornadoError
+        XCTAssertEqual(cause?.apiError?.statusCode, 503)
+    }
+
+    func testDeadlineReachedDuringRetriesKeepsTheLastStatus() async throws {
+        let refusal = StubResponse.json(503, #"{"error":"draining","retry_after":30}"#)
+        MockURLProtocol.enqueue(
+            .json(200, #"{"id":"b","status":"processing","total_episodes":3,"completed_episodes":1,"failed_episodes":0}"#),
+            refusal, refusal, refusal)
+        let start = clock.environment.now()
+        let error = await captureError { try await self.makeClient().waitForBatch(id: "b", pollInterval: 5, timeout: 40) }
+
+        XCTAssertLessThanOrEqual(clock.environment.now() - start, 40)
+        guard case .batchWaitTimedOut(let last, 40)? = error as? TornadoError else {
+            return XCTFail("Unexpected error \(String(describing: error))")
+        }
+        XCTAssertEqual(last.completedEpisodes, 1)
+    }
+
+    func testNumbersOutsideTheIntegerRangeAreNotConverted() throws {
+        let values = try JSONDecoder().decode([JSONValue].self, from: Data(
+            "[9223372036854775807,1e300,-1e300,-9223372036854775808,1.5,429]".utf8))
+        XCTAssertEqual(values.map(\.intValue), [nil, nil, nil, Int.min, nil, 429])
+
+        let batch = try JSONDecoder().decode(Batch.self, from: Data("""
+        {"id":"b","status":"processing","total_episodes":3,"completed_episodes":9223372036854775807,
+         "failed_episodes":1,"skipped_episodes":1}
+        """.utf8))
+        XCTAssertEqual(batch.processedEpisodes, .max)
+        XCTAssertTrue(batch.isFinished)
+    }
+
+    func testVeryLongWaitCanBeCancelled() async throws {
+        for seconds in [1e11, TimeInterval.infinity] {
+            let task = Task { try await ClientEnvironment.live.sleep(seconds) }
+            try await Task.sleep(nanoseconds: 50_000_000)
+            task.cancel()
+            do {
+                try await task.value
+                XCTFail("Expected cancellation")
+            } catch {
+                XCTAssertTrue(error is CancellationError, "\(error)")
+            }
+        }
     }
 
     func testTaskCancellationStopsWaiting() async throws {

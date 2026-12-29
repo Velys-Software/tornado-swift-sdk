@@ -20,18 +20,18 @@ Relevés sur `main` le 2026-12-05. Univers : `live` actif, `leftover` résiduel,
 |---|---|---|---|
 | client | Point d'entrée : clé API, URL de base, délais | live | `Sources/TornadoAPI/TornadoClient.swift:16` |
 | client-options | Options de construction (URL, délai, nouvelles tentatives) | live | `Sources/TornadoAPI/Configuration.swift:4` |
-| create-job | Création d'un job et ses options (format, résolution, découpe, live, destination) | live | `Sources/TornadoAPI/TornadoClient.swift:75`, `Sources/TornadoAPI/Models/CreateJob.swift:9`, `:416` |
-| job | Job renvoyé par l'API, avec son statut et ses fichiers | live | `Sources/TornadoAPI/Models/Job.swift:298`, `Sources/TornadoAPI/TornadoClient.swift:85` |
+| create-job | Création d'un job et ses options (format, résolution, découpe, live, destination) | live | `Sources/TornadoAPI/TornadoClient.swift:72`, `Sources/TornadoAPI/Models/CreateJob.swift:9`, `:416` |
+| job | Job renvoyé par l'API, avec son statut et ses fichiers | live | `Sources/TornadoAPI/Models/Job.swift:334`, `Sources/TornadoAPI/TornadoClient.swift:91` |
 | job-status | Statuts d'un job et statuts terminaux | live | `Sources/TornadoAPI/Models/Job.swift:7` |
-| wait | Attente d'un job ou d'un lot jusqu'à un statut terminal | live | `Sources/TornadoAPI/TornadoClient.swift:139`, `:190` |
-| bulk | Création de plusieurs jobs en une requête | live | `Sources/TornadoAPI/TornadoClient.swift:156`, `Sources/TornadoAPI/Models/Bulk.swift:23` |
-| batch | Lot : lecture, renommage, démarrage | live | `Sources/TornadoAPI/TornadoClient.swift:165`, `:171`, `:179`, `Sources/TornadoAPI/Models/Batch.swift:4` |
-| metadata | Métadonnées d'une URL, Short YouTube, vidéo d'émission Spotify | live | `Sources/TornadoAPI/TornadoClient.swift:204`, `:209`, `:216`, `Sources/TornadoAPI/Models/Metadata.swift:4` |
-| usage | Consommation du compte | live | `Sources/TornadoAPI/TornadoClient.swift:224`, `Sources/TornadoAPI/Models/Usage.swift:8` |
+| wait | Attente d'un job ou d'un lot jusqu'à un statut terminal | live | `Sources/TornadoAPI/TornadoClient.swift:160`, `:210` |
+| bulk | Création de plusieurs jobs en une requête | live | `Sources/TornadoAPI/TornadoClient.swift:174`, `Sources/TornadoAPI/Models/Bulk.swift:23` |
+| batch | Lot : lecture, renommage, démarrage | live | `Sources/TornadoAPI/TornadoClient.swift:183`, `:189`, `:197`, `Sources/TornadoAPI/Models/Batch.swift:4` |
+| metadata | Métadonnées d'une URL, Short YouTube, vidéo d'émission Spotify | live | `Sources/TornadoAPI/TornadoClient.swift:221`, `:226`, `:233`, `Sources/TornadoAPI/Models/Metadata.swift:4` |
+| usage | Consommation du compte | live | `Sources/TornadoAPI/TornadoClient.swift:241`, `Sources/TornadoAPI/Models/Usage.swift:8` |
 | storage | Destination de stockage portée par le job ou par le compte | live | `Sources/TornadoAPI/Models/CreateJob.swift:210` |
-| errors | Hiérarchie des erreurs par statut HTTP | live | `Sources/TornadoAPI/Errors.swift:9`, `:54` |
-| retry | Nouvelles tentatives sur 429 et 5xx | live | `Sources/TornadoAPI/Configuration.swift:38` |
-| webhook | Vérification et lecture des webhooks | live | `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:33`, `:41`, `:77`, `:101`, `:106` |
+| errors | Hiérarchie des erreurs par statut HTTP | live | `Sources/TornadoAPI/Errors.swift:9`, `:56` |
+| retry | Nouvelles tentatives sur 429 et 5xx | live | `Sources/TornadoAPI/Configuration.swift:41` |
+| webhook | Vérification et lecture des webhooks | live | `Sources/TornadoAPI/Webhooks/WebhookVerification.swift:43`, `:51`, `:105`, `:131`, `:136` |
 
 ## Règles
 
