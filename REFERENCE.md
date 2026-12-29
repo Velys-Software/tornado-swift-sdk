@@ -57,7 +57,7 @@ let custom = TornadoClient(apiKey: key, configuration: TornadoConfiguration(
 | `TornadoConfiguration.baseURL` | `https://api.tornadoapi.io` | API base URL |
 | `TornadoConfiguration.requestTimeout` | 60 seconds | Longest time without any data in one HTTP attempt. On Linux, rounded up to a whole number of seconds |
 | `TornadoConfiguration.retryPolicy` | `RetryPolicy()` | See [Retries and timeouts](#retries-and-timeouts) |
-| `sessionConfiguration` | ephemeral | `URLSessionConfiguration`, for example to set a proxy |
+| `sessionConfiguration` | ephemeral | `URLSessionConfiguration`, for example to set a proxy on Apple platforms. On Linux this proxy setting is ignored: set the `https_proxy` environment variable instead |
 
 The client can be shared between tasks. The key does not appear in descriptions, dumps or errors. The SDK reads no environment variable by itself.
 
@@ -148,7 +148,7 @@ The main properties of `Job` are:
 | `subtitleURL` | Delivery URL of the subtitles |
 | `thumbnailURL` | Delivery URL of the thumbnail |
 | `clipFiles` | One entry per clip, in request order |
-| `contentNotice` | Set when the file does not start at the beginning of the video |
+| `contentNotice` | Set on a full-video job whose file starts later than the video, because the first part of a live replay could not be retrieved |
 | `reencodingNotice` | Set when the file was delivered without the conversion asked for |
 | `fileSize` | Size of the delivered file, in bytes |
 | `error` | Human-readable reason; the text can change |
@@ -231,7 +231,7 @@ Branch on the status and on the failure kind, not on the text of the error.
 | `jitter` | `true`: each computed wait is between 50% and 100% of its value |
 | `retryJobCreationOnAmbiguousFailure` | `false` |
 
-| Situation | Reads and repeatable calls | `createJob`, `createBulkJobs`, `retryJob` |
+| Situation | Reads and repeatable calls | `createJob`, `createJobWithNotice`, `createBulkJobs`, `retryJob` |
 |---|---|---|
 | 429 | retried | retried |
 | 503 with a delay given by the API | retried | retried |
@@ -241,7 +241,7 @@ Branch on the status and on the failure kind, not on the text of the error.
 
 Turning the option on can create a job twice. A delay given by the API (`Retry-After` in seconds or as a date, or `retry_after` in the body) replaces the computed wait. When it is longer than `maxDelay`, the error is thrown at once. `RetryPolicy.none` disables retries.
 
-When the API accepted a creation but the answer was cut, nothing is sent again, even with the option on. The error is `TornadoError.decoding`: find the job with `listJobs`.
+Once a success status has arrived for a creation, nothing is sent again, even with the option on and even if the rest of the answer is cut. The error is `TornadoError.decoding`: find the job with `listJobs`.
 
 When the answer to `cancelJob` or `deleteJobFile` is lost, the next attempt can get a 400 because the first one worked. `cancelJob` then reads the job once and succeeds if it is `Cancelled`. `deleteJobFile` throws the first failure, not the misleading 400.
 
